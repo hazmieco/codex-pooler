@@ -194,6 +194,9 @@ defmodule CodexPoolerWeb.Admin.UpstreamPageComponents.AccountCard do
                 <p :if={Map.get(@account, :usage_cap_unmeasurable?, false)} id={"upstream-account-#{@account.identity.id}-usage-cap-unmeasurable"} data-role="usage-cap-unmeasurable" class="text-xs leading-5 text-warning">
                   {gettext("Usage cap %{percent}% has no effect right now: the account has no current weekly or 30-day quota reading.", percent: @account.usage_cap_percent)}
                 </p>
+                <p :if={Map.get(@account, :usage_cap_5h_unmeasurable?, false)} id={"upstream-account-#{@account.identity.id}-usage-cap-5h-unmeasurable"} data-role="usage-cap-5h-unmeasurable" class="text-xs leading-5 text-warning">
+                  {gettext("Five-hour usage cap %{percent}% has no effect right now: the account has no current five-hour quota reading.", percent: @account.usage_cap_5h_percent)}
+                </p>
                 <ProviderCreditsComponents.provider_credits_summary
                   :if={Map.has_key?(@account, :provider_credits_summary)}
                   id={"upstream-account-#{@account.identity.id}-provider-credits"}

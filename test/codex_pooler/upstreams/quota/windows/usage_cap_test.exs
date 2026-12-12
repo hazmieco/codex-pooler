@@ -26,8 +26,32 @@ defmodule CodexPooler.Upstreams.Quota.Windows.UsageCapTest do
     refute UsageCap.active(snapshot(windows(weekly: "79.99"), cap: 80))
   end
 
-  test "the 5h window never caps, however high it reads" do
+  test "the long cap does not apply to the five-hour window" do
     refute UsageCap.active(snapshot(windows(primary: "100", weekly: "10"), cap: 50))
+  end
+
+  test "the five-hour cap is independent and takes effect at the threshold until reset" do
+    below = snapshot(windows(primary: "69.99", weekly: "90"), five_hour_cap: 70)
+    refute UsageCap.active(below)
+    assert UsageCap.state(below) == {:below, :primary_5h}
+
+    reached = snapshot(windows(primary: "70", weekly: "90"), five_hour_cap: 70)
+    assert %{cap_percent: 70, reset_at: @primary_reset, window_kind: :primary_5h} = UsageCap.active(reached)
+    refute UsageCap.active(%{reached | as_of: @primary_reset})
+  end
+
+  test "when both caps hold the account, it cannot return until the later reset" do
+    reached = snapshot(windows(primary: "80", weekly: "90"), cap: 80, five_hour_cap: 70)
+
+    assert %{reset_at: @weekly_reset, window_kind: :weekly} = UsageCap.active(reached)
+    assert UsageCap.state(reached, :five_hour) == {:reached, :primary_5h}
+  end
+
+  test "weekly-only evidence leaves a configured five-hour cap unmeasurable" do
+    weekly_only = snapshot([window("secondary", 10_080, "85", @weekly_reset)], cap: 80, five_hour_cap: 70)
+
+    assert UsageCap.state(weekly_only, :five_hour) == :unmeasurable
+    assert %{cap_percent: 80, window_kind: :weekly} = UsageCap.active(weekly_only)
   end
 
   test "no cap, an out-of-range cap and no snapshot mean no cap" do
@@ -116,6 +140,7 @@ defmodule CodexPooler.Upstreams.Quota.Windows.UsageCapTest do
       availability: nil,
       credential_epoch: 1,
       usage_cap_percent: Keyword.get(opts, :cap),
+      usage_cap_5h_percent: Keyword.get(opts, :five_hour_cap),
       as_of: Keyword.get(opts, :at, @at)
     }
   end

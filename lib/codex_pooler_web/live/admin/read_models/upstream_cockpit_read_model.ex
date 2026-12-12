@@ -179,7 +179,9 @@ defmodule CodexPoolerWeb.Admin.UpstreamCockpitReadModel do
           required(:can_relink?) => boolean(),
           required(:can_manage_provider_credits?) => boolean(),
           required(:usage_cap_percent) => 1..99 | nil,
+          required(:usage_cap_5h_percent) => 1..99 | nil,
           required(:usage_cap_unmeasurable?) => boolean(),
+          required(:usage_cap_5h_unmeasurable?) => boolean(),
           required(:usage_poll_pause) => UpstreamAccountsReadModel.usage_poll_pause() | nil,
           required(:flags) => flags()
         }
@@ -379,7 +381,9 @@ defmodule CodexPoolerWeb.Admin.UpstreamCockpitReadModel do
       can_manage_provider_credits?: account.can_manage_provider_credits?,
       can_relink?: account.can_relink?,
       usage_cap_percent: Map.get(account, :usage_cap_percent),
+      usage_cap_5h_percent: Map.get(account, :usage_cap_5h_percent),
       usage_cap_unmeasurable?: Map.get(account, :usage_cap_unmeasurable?, false),
+      usage_cap_5h_unmeasurable?: Map.get(account, :usage_cap_5h_unmeasurable?, false),
       usage_poll_pause: Map.get(account, :usage_poll_pause),
       oauth_flows: oauth_flows,
       sections: sections,

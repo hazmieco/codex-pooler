@@ -25,7 +25,7 @@ defmodule CodexPoolerWeb.Admin.UsageCapWorkflow do
   def open(socket, %{identity: %{id: identity_id}} = account) do
     with true <- authorized?(socket.assigns.current_scope, identity_id),
          %RoutingQuotaSnapshot{} = snapshot <- RoutingQuotaSnapshot.load_by_identity_ids([identity_id], DateTime.utc_now()) |> Map.get(identity_id) do
-      policy = %{usage_cap_percent: snapshot.usage_cap_percent}
+      policy = Map.take(snapshot, [:usage_cap_percent, :usage_cap_5h_percent])
 
       assign(socket,
         editing_usage_cap_policy: Map.put(account, :usage_cap_policy, policy),
@@ -68,7 +68,7 @@ defmodule CodexPoolerWeb.Admin.UsageCapWorkflow do
   def refresh(%{assigns: %{editing_usage_cap_policy: %{identity: %{id: identity_id}} = previous}} = socket, accounts) do
     case Enum.find(accounts, &(&1.identity.id == identity_id)) do
       %{can_manage_provider_credits?: true} = account ->
-        policy = %{usage_cap_percent: account.usage_cap_percent}
+        policy = Map.take(account, [:usage_cap_percent, :usage_cap_5h_percent])
 
         form =
           if policy == previous.usage_cap_policy do

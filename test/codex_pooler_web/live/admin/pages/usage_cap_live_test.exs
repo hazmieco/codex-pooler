@@ -25,14 +25,17 @@ defmodule CodexPoolerWeb.Admin.UsageCapLiveTest do
 
     render_click(element(list, list_action(identity)))
     assert has_element?(list, "#usage-cap-policy-dialog #usage-cap-percent[min='1'][max='99'][step='1'][placeholder='No cap']")
+    assert has_element?(list, "#usage-cap-policy-dialog #usage-cap-5h-percent[min='1'][max='99'][step='1'][placeholder='No cap']")
     assert has_element?(list, "#usage-cap-policy-dialog-eyebrow", "Upstream account · Synthetic usage cap")
     assert has_element?(list, "#usage-cap-policy-help", "A turn already running finishes")
     assert has_element?(list, "#usage-cap-policy-redemption-help", "automatic saved-reset redemption")
     refute has_element?(list, "#usage-cap-percent[value]")
 
-    render_change(form(list, "#usage-cap-policy-form", %{"usage_cap_policy" => %{"usage_cap_percent" => "80"}}))
-    render_submit(form(list, "#usage-cap-policy-form"))
+    caps = %{"usage_cap_policy" => %{"usage_cap_percent" => "80", "usage_cap_5h_percent" => "70"}}
+    render_change(form(list, "#usage-cap-policy-form", caps))
+    render_submit(form(list, "#usage-cap-policy-form", caps))
     assert Repo.reload!(identity).usage_cap_percent == 80
+    assert Repo.reload!(identity).usage_cap_5h_percent == 70
     refute has_element?(list, "#usage-cap-policy-form")
     assert has_element?(list, "#flash-info", "Usage cap updated")
 
@@ -44,8 +47,10 @@ defmodule CodexPoolerWeb.Admin.UsageCapLiveTest do
 
     render_click(element(cockpit, "#usage-cap-policy-open"))
     assert has_element?(cockpit, "#usage-cap-percent[value='80']")
-    render_submit(form(cockpit, "#usage-cap-policy-form", %{"usage_cap_policy" => %{"usage_cap_percent" => ""}}))
+    assert has_element?(cockpit, "#usage-cap-5h-percent[value='70']")
+    render_submit(cockpit, "save_usage_cap_policy", %{"usage_cap_policy" => %{"usage_cap_percent" => ""}})
     assert is_nil(Repo.reload!(identity).usage_cap_percent)
+    assert Repo.reload!(identity).usage_cap_5h_percent == 70
     await_absent!(list, "#upstream-account-#{identity.id}-limit-weekly-usage-cap-marker")
     refute has_element?(cockpit, "#upstream-quota-limit-weekly-usage-cap-marker")
   end

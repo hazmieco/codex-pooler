@@ -73,6 +73,28 @@ defmodule CodexPoolerWeb.Runtime.UsageCapPoolAnswerTest do
     end
   end
 
+  test "a capped five-hour window supplies the HTTP pool reset, independently of weekly usage", %{conn: conn} do
+    pool = two_candidate_pool!("full")
+
+    for {identity, seconds} <- [{pool.first.identity, 3_600}, {pool.second.identity, 7_200}] do
+      reset_at = DateTime.utc_now() |> DateTime.add(seconds, :second) |> DateTime.truncate(:second)
+
+      assert {:ok, [_primary, _weekly]} =
+               QuotaWindows.upsert_quota_windows(identity, [
+                 primary_quota_window_attrs(%{used_percent: Decimal.new("70"), reset_at: reset_at}),
+                 weekly_quota_window_attrs(%{used_percent: Decimal.new("10")})
+               ])
+
+      identity |> Repo.reload!() |> Ecto.Changeset.change(usage_cap_5h_percent: 70) |> Repo.update!()
+    end
+
+    conn = post_native(conn, pool)
+
+    assert conn.status == 429
+    assert %{"error" => error} = CodexPooler.JSON.decode!(conn.resp_body)
+    assert_usage_limit_error!(error, pool, 3_600)
+  end
+
   defp capped_pool!(mode) do
     pool = two_candidate_pool!(mode)
     prime_weekly!(pool.first.identity, "90", @late_reset_seconds)

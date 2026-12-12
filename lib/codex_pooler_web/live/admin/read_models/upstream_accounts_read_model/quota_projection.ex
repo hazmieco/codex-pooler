@@ -11,7 +11,7 @@ defmodule CodexPoolerWeb.Admin.UpstreamAccountsReadModel.QuotaProjection do
   alias CodexPooler.Upstreams.Quota.CapacityFactsStore
   alias CodexPooler.Upstreams.Quota.Charts.Measurements
   alias CodexPooler.Upstreams.Quota.RoutingQuotaSnapshot
-  alias CodexPooler.Upstreams.Quota.Windows
+  alias CodexPooler.Upstreams.Quota.Windows.UsageCap
   alias CodexPooler.Upstreams.Quota.WindowSelector
   alias CodexPoolerWeb.Admin.UpstreamAccountsReadModel.Formatting
   alias CodexPoolerWeb.Admin.UpstreamAccountsReadModel.QuotaObservations
@@ -244,29 +244,32 @@ defmodule CodexPoolerWeb.Admin.UpstreamAccountsReadModel.QuotaProjection do
   end
 
   @doc """
-  Marks the threshold on the window the operator's usage cap applies to (weekly,
-  or 30-day on a plan without a weekly window). A cap that cannot be read marks no
-  row; the account card says so instead (`usage_cap_unmeasurable?/1`).
+  Marks the independent cap thresholds on the long and five-hour quota rows.
   """
   @spec attach_usage_cap([quota_limit_row()], RoutingQuotaSnapshot.t()) :: [quota_limit_row()]
-  def attach_usage_cap(rows, %RoutingQuotaSnapshot{usage_cap_percent: cap} = snapshot) when is_list(rows) do
-    case Windows.routing_usage_cap_state(snapshot) do
-      {state, kind} when state in [:below, :reached] ->
-        key = if kind == :monthly, do: :primary_30d, else: :weekly
+  def attach_usage_cap(rows, %RoutingQuotaSnapshot{} = snapshot) when is_list(rows) do
+    long_key =
+      case UsageCap.state(snapshot, :long) do
+        {_state, :monthly} -> :primary_30d
+        {_state, :weekly} -> :weekly
+        _none_or_unmeasurable -> nil
+      end
 
-        Enum.map(rows, fn
-          %{key: ^key} = row -> Map.put(row, :usage_cap_percent, cap)
-          row -> row
-        end)
+    Enum.map(rows, fn
+      %{key: :primary_5h} = row when is_integer(snapshot.usage_cap_5h_percent) ->
+        Map.put(row, :usage_cap_percent, snapshot.usage_cap_5h_percent)
 
-      _none_or_unmeasurable ->
-        rows
-    end
+      %{key: ^long_key} = row when not is_nil(long_key) ->
+        Map.put(row, :usage_cap_percent, snapshot.usage_cap_percent)
+
+      row ->
+        row
+    end)
   end
 
-  @doc "Whether the account has a usage cap that cannot apply because it reports no readable weekly or 30-day window."
-  @spec usage_cap_unmeasurable?(RoutingQuotaSnapshot.t()) :: boolean()
-  def usage_cap_unmeasurable?(%RoutingQuotaSnapshot{} = snapshot), do: Windows.routing_usage_cap_state(snapshot) == :unmeasurable
+  @doc "Whether the corresponding usage cap has no readable quota window."
+  @spec usage_cap_unmeasurable?(RoutingQuotaSnapshot.t(), UsageCap.cap_window()) :: boolean()
+  def usage_cap_unmeasurable?(%RoutingQuotaSnapshot{} = snapshot, window \\ :long), do: UsageCap.state(snapshot, window) == :unmeasurable
 
   @type provider_credits_summary :: %{
           balance_state: :finite | :unlimited | :unknown,

@@ -401,7 +401,7 @@ defmodule CodexPooler.MCP.Tools.QuotaMetadata do
       "- account #{text_value(account["label"])} status #{text_value(account["status"])} account #{text_value(account["stored_account_id"])} plan #{text_value(account["plan_family"])}"
 
     capacity = account["capacity_decision"] || %{}
-    policy_line = "  - provider credits policy #{if(account["allow_provider_credits"] == true, do: "enabled", else: "disabled")}; usage cap #{if(is_integer(account["usage_cap_percent"]), do: "#{account["usage_cap_percent"]}%", else: "none")}; capacity #{text_value(capacity["capacity_basis"])}; qualification #{text_value(capacity["qualification"])}; account scope (request permission and billing source not guaranteed); reasons #{text_value(Enum.join(capacity["reason_codes"] || [], ", "))}"
+    policy_line = "  - provider credits policy #{if(account["allow_provider_credits"] == true, do: "enabled", else: "disabled")}; usage cap #{usage_cap_text(account["usage_cap_percent"])}; five-hour usage cap #{usage_cap_text(account["usage_cap_5h_percent"])}; capacity #{text_value(capacity["capacity_basis"])}; qualification #{text_value(capacity["qualification"])}; account scope (request permission and billing source not guaranteed); reasons #{text_value(Enum.join(capacity["reason_codes"] || [], ", "))}"
 
     quota_lines = Enum.map(account["quota_windows"] || [], &quota_line/1)
 
@@ -435,6 +435,9 @@ defmodule CodexPooler.MCP.Tools.QuotaMetadata do
   defp routing_text(_window), do: "routing unknown"
 
   defp text_value(value), do: ReadableText.scalar(value, required: true)
+
+  defp usage_cap_text(percent) when is_integer(percent), do: "#{percent}%"
+  defp usage_cap_text(_percent), do: "none"
 
   defp stringify_keys(map) when is_map(map) do
     Map.new(map, fn {key, value} -> {to_string(key), stringify_keys(value)} end)

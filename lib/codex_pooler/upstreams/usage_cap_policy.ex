@@ -2,8 +2,8 @@ defmodule CodexPooler.Upstreams.UsageCapPolicy do
   @moduledoc """
   Identity-wide usage cap with scoped, transactional operator updates.
 
-  The cap is the share of the account's long window (weekly, or 30-day on a
-  plan without a weekly window), from 1 to 99 percent,
+  Each cap is a share of the account's long window (weekly, or 30-day on a
+  plan without a weekly window) or five-hour window, from 1 to 99 percent,
   above which routing stops choosing the account for new work, so its owner
   keeps the rest for their own use. `nil` means no cap. The setting belongs to
   the account, not to one Pool assignment, because the provider's quota does:
@@ -71,22 +71,22 @@ defmodule CodexPooler.Upstreams.UsageCapPolicy do
          {:ok, persisted_identity} <- AccountLifecycle.authorize(scope, identity.id) do
       changeset = UpstreamIdentity.usage_cap_policy_changeset(persisted_identity, attrs)
 
-      apply_policy_change(Ecto.Changeset.apply_action(changeset, :update), scope, persisted_identity, assignments, changeset)
+      apply_policy_change(changeset, scope, persisted_identity, assignments)
     else
       [] -> {:error, lifecycle_error(:upstream_identity_not_found, "upstream identity was not found")}
       {:error, _reason} = error -> error
     end
   end
 
-  defp apply_policy_change({:ok, requested}, scope, identity, assignments, changeset) do
-    if requested.usage_cap_percent == identity.usage_cap_percent do
-      {:ok, result(:usage_cap_policy_unchanged, identity, assignments)}
-    else
-      persist_policy_change(scope, identity, assignments, changeset)
+  defp apply_policy_change(changeset, scope, identity, assignments) do
+    with {:ok, _requested} <- Ecto.Changeset.apply_action(changeset, :update) do
+      if changeset.changes == %{} do
+        {:ok, result(:usage_cap_policy_unchanged, identity, assignments)}
+      else
+        persist_policy_change(scope, identity, assignments, changeset)
+      end
     end
   end
-
-  defp apply_policy_change({:error, changeset}, _scope, _identity, _assignments, _original), do: {:error, changeset}
 
   defp persist_policy_change(scope, identity, assignments, changeset) do
     with {:ok, updated_identity} <-
@@ -95,7 +95,10 @@ defmodule CodexPooler.Upstreams.UsageCapPolicy do
            |> Repo.update() do
       updated_result = result(:usage_cap_policy_updated, updated_identity, assignments)
 
-      AccountAudit.record_change_strict({:ok, updated_result}, scope, @audit_action, usage_cap_change: {identity.usage_cap_percent, updated_identity.usage_cap_percent})
+      AccountAudit.record_change_strict({:ok, updated_result}, scope, @audit_action,
+        usage_cap_change: {identity.usage_cap_percent, updated_identity.usage_cap_percent},
+        usage_cap_5h_change: {identity.usage_cap_5h_percent, updated_identity.usage_cap_5h_percent}
+      )
     end
   end
 
